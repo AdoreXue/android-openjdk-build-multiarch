@@ -1,6 +1,11 @@
 #!/bin/bash
 set -e
 . setdevkitpath.sh
+
+# setdevkitpath.sh:76 wipes LDFLAGS, so re-assert the 16 KB page size here;
+# libtool picks it up for the libfreetype.so link.
+export LDFLAGS="-Wl,-z,max-page-size=16384"
+
 cd freetype-$BUILD_FREETYPE_VERSION
 
 echo "Building Freetype"
