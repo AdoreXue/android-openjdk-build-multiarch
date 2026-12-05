@@ -21,6 +21,8 @@ jobs:
     name: jre${{ matrix.version }}-aarch64
     runs-on: ubuntu-22.04
     timeout-minutes: 300
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -82,3 +84,20 @@ jobs:
           name: strata-jre${{ matrix.version }}-aarch64
           path: dist/*.tar.xz
           retention-days: 30
+
+      # Artifacts need an authenticated API call; a release asset is a plain
+      # public URL that the app's own CI can download without a token.
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          tag="jre${{ matrix.version }}-latest"
+          file=$(ls dist/*.tar.xz | head -n1)
+          echo "publishing $file as $tag"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$tag" -R "$GITHUB_REPOSITORY" \
+                 --title "Strata JRE ${{ matrix.version }} aarch64 (rolling)" \
+                 --notes "Rolling aarch64 JRE for the Strata runtime (16 KB page aligned). Rebuilt by CI; the newest asset always wins."
+          gh release upload "$tag" "$file" -R "$GITHUB_REPOSITORY" --clobber
+          echo "url: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$(basename "$file")"
