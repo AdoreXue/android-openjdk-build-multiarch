@@ -7,6 +7,14 @@ on:
         description: 'Which JDK versions to build (json list)'
         default: '[17, 21]'
         required: false
+      jdk_ref_17:
+        description: 'jdk17u ref to pin (tag), empty = script default'
+        default: ''
+        required: false
+      jdk_ref_21:
+        description: 'jdk21u ref to pin (tag), empty = script default'
+        default: ''
+        required: false
 
 jobs:
   build:
@@ -16,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [17, 21]
+        version: ${{ fromJSON(inputs.versions) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +46,8 @@ jobs:
         env:
           TARGET_VERSION: ${{ matrix.version }}
           LDFLAGS: -Wl,-z,max-page-size=16384
+          JDK_REF_17: ${{ inputs.jdk_ref_17 }}
+          JDK_REF_21: ${{ inputs.jdk_ref_21 }}
         run: bash 1_ci_build_arch_aarch64.sh
 
       - name: Verify 16 KB page alignment
