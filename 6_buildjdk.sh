@@ -51,7 +51,10 @@ if [[ "$BUILD_IOS" != "1" ]]; then
   AUTOCONF_x11arg="--x-includes=$ANDROID_INCLUDE/X11"
 
   export CFLAGS+=" -mllvm -polly -DANDROID -Wno-error=implicit-function-declaration -Wno-error=int-conversion"
-  export LDFLAGS+=" -L$PWD/dummy_libs -Wl,--undefined-version"
+  # 16 KB page size (Android 15+ / Play requirement, minSdk 29 with 16 KB devices).
+  # setdevkitpath.sh:76 wipes LDFLAGS, so an env-provided value never reaches
+  # configure; hardcode it here instead.
+  export LDFLAGS+=" -L$PWD/dummy_libs -Wl,--undefined-version -Wl,-z,max-page-size=16384"
 
 # Create dummy libraries so we won't have to remove them in OpenJDK makefiles
   mkdir -p dummy_libs
