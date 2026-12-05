@@ -1,0 +1,74 @@
+name: Strata JRE aarch64
+
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: 'Which JDK versions to build (json list)'
+        default: '[17, 21]'
+        required: false
+
+jobs:
+  build:
+    name: jre${{ matrix.version }}-aarch64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [17, 21]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up host JDK ${{ matrix.version }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ matrix.version }}
+          distribution: temurin
+
+      - name: Install build dependencies
+        run: |
+          sudo apt update
+          sudo apt -y install autoconf python3 python-is-python3 unzip zip cmake \
+            systemtap-sdt-dev libxtst-dev libasound2-dev libelf-dev \
+            libfontconfig1-dev libx11-dev libxext-dev libxrandr-dev libxrender-dev \
+            libxt-dev libcups2-dev file
+
+      - name: Build JRE (aarch64, 16 KB pages)
+        env:
+          TARGET_VERSION: ${{ matrix.version }}
+          LDFLAGS: -Wl,-z,max-page-size=16384
+        run: bash 1_ci_build_arch_aarch64.sh
+
+      - name: Verify 16 KB page alignment
+        run: |
+          set -e
+          TARBALL=$(ls jre${{ matrix.version }}-*.tar.xz | head -n1)
+          echo "tarball: $TARBALL  bytes: $(stat -c%s "$TARBALL")"
+          rm -rf /tmp/jrecheck && mkdir -p /tmp/jrecheck
+          tar xJf "$TARBALL" -C /tmp/jrecheck
+          echo "unpacked bytes: $(du -sb /tmp/jrecheck | cut -f1)"
+          fail=0
+          for so in $(find /tmp/jrecheck -name '*.so' | sort); do
+            aligns=$(/usr/bin/readelf -lW "$so" | awk '/^  LOAD/ {print $NF}')
+            for a in $aligns; do
+              if [ "$a" != "0x4000" ]; then
+                echo "MISALIGNED $so -> $a"; fail=1
+              fi
+            done
+          done
+          if [ "$fail" != "0" ]; then echo "16 KB check failed"; exit 1; fi
+          echo "all PT_LOAD segments aligned to 0x4000"
+          echo "--- libjvm ---"
+          /usr/bin/readelf -lW "$(find /tmp/jrecheck -name libjvm.so | head -n1)" | grep LOAD
+
+      - name: Stage JRE tarball
+        run: |
+          mkdir -p dist
+          cp jre${{ matrix.version }}-*.tar.xz dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strata-jre${{ matrix.version }}-aarch64
+          path: dist/*.tar.xz
+          retention-days: 30
